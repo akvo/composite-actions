@@ -19,3 +19,5 @@ jobs:
         run: ./.github/actions/pr-template/test.sh
       - name: Test escape-hatches
         run: ./.github/actions/escape-hatches/test.sh
+      - name: Test diff-coverage
+        run: pipx install -q diff-cover==12.1.3 && ./.github/actions/diff-coverage/test.sh

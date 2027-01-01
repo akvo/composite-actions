@@ -1,0 +1,34 @@
+name: Diff coverage
+description: >
+  Fail when a part's lines changed in the pull request are covered under the
+  threshold, using diff-cover over each part's coverage report.
+
+# Self-contained: callers use it as
+# `akvo/composite-actions/.github/actions/diff-coverage@v1`. Needs a checkout with `fetch-depth: 0` and the reports in `reports`, one
+# folder per part: coverage-<path>/coverage.xml (Cobertura) or
+# coverage-<path>/lcov.info. Does nothing outside `pull_request` events.
+
+inputs:
+  reports:
+    description: 'Folder holding one coverage-<path>/ folder per part'
+    required: true
+  threshold:
+    description: 'Minimum percentage of changed lines covered, per part'
+    required: false
+    default: '80'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install diff-cover
+      if: github.event_name == 'pull_request'
+      run: pipx install -q diff-cover==12.1.3
+      shell: bash
+    - name: Check diff coverage
+      if: github.event_name == 'pull_request'
+      run: '"$GITHUB_ACTION_PATH/diff-coverage.sh"'
+      shell: bash
+      env:
+        BASE: ${{ github.base_ref }}
+        REPORTS: ${{ inputs.reports }}
+        THRESHOLD: ${{ inputs.threshold }}
