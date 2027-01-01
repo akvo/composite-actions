@@ -289,6 +289,151 @@ PRs from forks get a read-only token, so labelling fails there.
 
 Run `.github/actions/pr-size/test.sh` to test the script locally.
 
+### Quality Workflow
+
+**Location**: `.github/workflows/quality.yml` (reusable, `on: workflow_call`)
+
+Runs the same `make` targets developers run, per part, plus checks once per
+pull request. Parts come from `.akvo/stack.yml` (`parts: [{path, lang,
+framework}]`); only `python`, `javascript` and `typescript` parts are
+checked, and the others are named in a notice. Each part needs `make check-<path>` and `make test-<path>`, running
+its tools through `docker compose run`, so the runner needs only Docker and
+make.
+
+| Job | When | What |
+|---|---|---|
+| `check (<path>)` | always | `make check-<path>`; reviewdog posts findings on changed lines as PR review comments (`REVIEWDOG_REPORTER=github-pr-review`), or as a check on pushes |
+| `test (<path>)` | always | `make test-<path>`; uploads `coverage.xml` (Python) or `coverage/lcov.info` as `coverage-<path>` |
+| `pr` | PRs | PR Size, PR Template and Escape Hatches below |
+| `diff-coverage` | PRs | Diff Coverage below, over the test reports |
+
+#### Inputs:
+
+*   `pr-size-small`, `pr-size-medium`, `pr-size-fail`, `pr-size-exclude`:
+    passed to PR Size (same defaults)
+*   `coverage-threshold`: Minimum percentage of changed lines covered, per part (default `80`)
+*   `actions-ref`: Ref of this repository the jobs take their actions from
+    (default `v1`). A called workflow can't read its own `uses:` ref, so keep
+    this equal to it; set it only to test a branch.
+
+#### Usage Example:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  quality:
+    uses: akvo/composite-actions/.github/workflows/quality.yml@v1
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    # with:
+    #   pr-size-fail: '800'
+```
+
+The `permissions` block is required: a called workflow can't raise the
+caller's token, so on repos whose default token is read-only, review
+comments, checks and labels fail without it.
+
+The PR checks read the description and labels live, so after editing the
+description, re-run the failed job. PRs from forks get a read-only token:
+review comments and labels fail there.
+
+### PR Template Action
+
+**Location**: `.github/actions/pr-template/action.yml`
+
+Fails when the PR description lacks one of the sections `## Why`,
+`## What changed`, `## How verified` and `## Risk / rollback`, or leaves one
+empty: HTML comments, sub-headings and whitespace don't count, nor does a
+bare `TODO`, `N/A` or `-`. It reads the description live, so re-running the
+job after an edit checks the new text.
+
+#### Usage Example:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  pr-template:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: akvo/composite-actions/.github/actions/pr-template@v1
+```
+
+Run `.github/actions/pr-template/test.sh` to test the script locally.
+
+### Escape Hatches Action
+
+**Location**: `.github/actions/escape-hatches/action.yml`
+
+Counts suppressions in the part paths where the branch left the base and at
+HEAD, and fails when any pattern's count grew: lint, type and coverage
+ignores such as `# noqa`, `eslint-disable` and `@ts-ignore` (the list is in
+`escape-hatches.sh`). The table goes to the job summary.
+
+#### Inputs:
+
+*   `paths`: Part paths to count in, one per line (required)
+
+#### Usage Example:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: akvo/composite-actions/.github/actions/escape-hatches@v1
+        with:
+          paths: |
+            backend
+            frontend
+```
+
+Run `.github/actions/escape-hatches/test.sh` to test the script locally.
+
+### Diff Coverage Action
+
+**Location**: `.github/actions/diff-coverage/action.yml`
+
+Runs diff-cover per part over its coverage report and fails when the part's
+changed lines are covered under `threshold`. Per part, since diff-cover can't
+mix lcov and Cobertura in one run. Report paths relative to the part (and
+Cobertura's container `/app` source) are pointed at the part folder first.
+
+#### Inputs:
+
+*   `reports`: Folder with one `coverage-<path>/` per part holding
+    `coverage.xml` or `lcov.info` (required)
+*   `threshold`: Minimum percentage (default `80`)
+
+#### Usage Example:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+      - uses: akvo/composite-actions/.github/actions/diff-coverage@v1
+        with:
+          reports: ${{ runner.temp }}/coverage
+```
+
+Run `.github/actions/diff-coverage/test.sh` to test the script locally; it
+needs diff-cover or uv.
+
 Notes
 -----
 

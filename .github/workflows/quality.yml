@@ -1,0 +1,192 @@
+name: Quality
+
+# Reusable: every repo calls it with
+#   uses: akvo/composite-actions/.github/workflows/quality.yml@v1
+# Runs each part's `make check-<path>` and `make test-<path>`, as devs do,
+# plus once-per-PR checks. Parts come from `.akvo/stack.yml`. The caller must
+# grant `contents: read`, `pull-requests: write` and `checks: write`: a called
+# workflow can't raise the caller's token, so review comments, checks and
+# labels fail without them.
+
+on:
+  workflow_call:
+    inputs:
+      pr-size-small:
+        description: 'At most this many lines is size/S'
+        type: string
+        default: '200'
+      pr-size-medium:
+        description: 'At most this many lines is size/M; more is size/L'
+        type: string
+        default: '400'
+      pr-size-fail:
+        description: 'Fail a PR over this many lines, unless labeled large-pr-approved; 0 never fails'
+        type: string
+        default: '0'
+      pr-size-exclude:
+        description: 'Globs left out of the PR size, one per line'
+        type: string
+        # Same as pr-size's own default, which an input cannot fall back to
+        default: |
+          **/package-lock.json
+          **/yarn.lock
+          **/uv.lock
+          **/poetry.lock
+          **/migrations/**
+          **/alembic/versions/**
+          **/__snapshots__/**
+          **/*.snap
+          pyrefly-baseline.json
+      coverage-threshold:
+        description: 'Minimum percentage of changed lines covered by tests, per part'
+        type: string
+        default: '80'
+      actions-ref:
+        description: >-
+          Ref of akvo/composite-actions the jobs take their actions from. A
+          called workflow can't read its own `uses:` ref, so keep this equal to
+          it; set it only to test a branch before it is tagged
+        type: string
+        default: 'v1'
+
+concurrency:
+  # By workflow too: the deploy gate runs this on main alongside the repo's own
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.stack.outputs.matrix }}
+      paths: ${{ steps.stack.outputs.paths }}
+    steps:
+      - uses: actions/checkout@v4
+      # Only languages with quality parts have make targets
+      - id: stack
+        run: |
+          if [ ! -f .akvo/stack.yml ]; then
+            echo "::error::No .akvo/stack.yml; add one listing the parts: {path, lang, framework}"
+            exit 1
+          fi
+          checked='(.lang == "python" or .lang == "javascript" or .lang == "typescript")'
+          yq ".parts // [] | map(select($checked | not)) | .[].path" .akvo/stack.yml |
+            while read -r path; do echo "::notice::Skipping $path: no quality checks for its lang"; done
+          kept=".parts // [] | map(select($checked))"
+          echo "matrix=$(yq -o=json -I=0 "$kept" .akvo/stack.yml)" >> "$GITHUB_OUTPUT"
+          { echo 'paths<<EOF'; yq "$kept | .[].path" .akvo/stack.yml; echo EOF; } >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: parts
+    if: needs.parts.outputs.matrix != '[]'
+    name: check (${{ matrix.part.path }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.parts.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Lint and type findings count only on changed lines: those of the PR,
+      # or of the push. A branch's first push (all-zero before) or a
+      # force-push (old tip not fetched) takes all the branch's lines since
+      # it left the default branch.
+      - run: |
+          if [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE
+          else base="origin/$DEFAULT_BRANCH"; fi
+          make "check-$PART" BASE="$base"
+        env:
+          PART: ${{ matrix.part.path }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REVIEWDOG_REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+
+  test:
+    needs: parts
+    if: needs.parts.outputs.matrix != '[]'
+    name: test (${{ matrix.part.path }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.parts.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make "test-$PART"
+        env:
+          PART: ${{ matrix.part.path }}
+      # pytest-cov writes Cobertura; Vitest and Jest write lcov
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.part.path }}
+          path: >-
+            ${{ matrix.part.lang == 'python' && format('{0}/coverage.xml', matrix.part.path)
+            || format('{0}/coverage/lcov.info', matrix.part.path) }}
+          if-no-files-found: error
+          # Read only by diff-coverage in this run
+          retention-days: 1
+
+  pr:
+    needs: parts
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: akvo/composite-actions
+          ref: ${{ inputs.actions-ref }}
+          path: .quality-actions
+      # Each check runs even when an earlier one failed, so a PR sees them all
+      - uses: ./.quality-actions/.github/actions/pr-size
+        with:
+          small: ${{ inputs.pr-size-small }}
+          medium: ${{ inputs.pr-size-medium }}
+          fail: ${{ inputs.pr-size-fail }}
+          exclude: ${{ inputs.pr-size-exclude }}
+      - if: ${{ !cancelled() }}
+        uses: ./.quality-actions/.github/actions/pr-template
+      - if: ${{ !cancelled() && needs.parts.outputs.paths != '' }}
+        uses: ./.quality-actions/.github/actions/escape-hatches
+        with:
+          paths: ${{ needs.parts.outputs.paths }}
+
+  diff-coverage:
+    needs: [parts, test]
+    if: github.event_name == 'pull_request' && needs.parts.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: akvo/composite-actions
+          ref: ${{ inputs.actions-ref }}
+          path: .quality-actions
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+      - uses: ./.quality-actions/.github/actions/diff-coverage
+        with:
+          reports: ${{ runner.temp }}/coverage
+          threshold: ${{ inputs.coverage-threshold }}
