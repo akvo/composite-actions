@@ -1,0 +1,65 @@
+name: PR Size
+description: Label a pull request size/S, size/M or size/L by lines changed, and optionally fail very large ones.
+
+# Self-contained: callers use it as
+# `akvo/composite-actions/.github/actions/pr-size@v1` with no checkout of
+# this repo. Needs `pull-requests: write` and a checkout with `fetch-depth: 0`.
+# Does nothing outside `pull_request` events.
+
+inputs:
+  small:
+    description: 'At most this many lines is size/S'
+    required: false
+    default: '200'
+  medium:
+    description: 'At most this many lines is size/M; more is size/L'
+    required: false
+    default: '400'
+  fail:
+    description: 'Fail when over this many lines, unless approve-label is on the PR; 0 never fails'
+    required: false
+    default: '0'
+  approve-label:
+    description: 'Label that lets a PR over the fail limit pass'
+    required: false
+    default: 'large-pr-approved'
+  exclude:
+    description: 'Newline-separated git pathspec globs not counted'
+    required: false
+    default: |
+      **/package-lock.json
+      **/yarn.lock
+      **/uv.lock
+      **/poetry.lock
+      **/migrations/**
+      **/alembic/versions/**
+      **/__snapshots__/**
+      **/*.snap
+      pyrefly-baseline.json
+
+outputs:
+  lines:
+    description: 'Lines added plus deleted, excluding the exclude globs'
+    value: ${{ steps.size.outputs.lines }}
+  size:
+    description: 'S, M or L'
+    value: ${{ steps.size.outputs.size }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Label PR size
+      id: size
+      if: github.event_name == 'pull_request'
+      run: '"$GITHUB_ACTION_PATH/pr-size.sh"'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        BASE: ${{ github.base_ref }}
+        PR: ${{ github.event.pull_request.number }}
+        SMALL: ${{ inputs.small }}
+        MEDIUM: ${{ inputs.medium }}
+        FAIL: ${{ inputs.fail }}
+        APPROVE_LABEL: ${{ inputs.approve-label }}
+        EXCLUDE: ${{ inputs.exclude }}
