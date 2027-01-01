@@ -17,3 +17,5 @@ jobs:
         run: ./.github/actions/pr-size/test.sh
       - name: Test pr-template
         run: ./.github/actions/pr-template/test.sh
+      - name: Test escape-hatches
+        run: ./.github/actions/escape-hatches/test.sh
