@@ -11,6 +11,7 @@ Table of Contents
 *   [Kubernetes Operations](#kubernetes-operations)
 *   [Node.js Operations](#nodejs-operations)
 *   [SSH Operations](#ssh-operations)
+*   [Pull Request Operations](#pull-request-operations)
 *   [How to Implement Composite Actions](#how-to-implement-composite-actions)
 
 Docker Operations
@@ -229,6 +230,64 @@ Pulls latest code and rebuilds/restarts Docker Compose services on a remote serv
     docker-compose-file: './docker-compose.yml'
 ```
 
+
+Pull Request Operations
+-----------------------
+
+### PR Size Action
+
+**Location**: `.github/actions/pr-size/action.yml`
+
+Labels a pull request `size/S`, `size/M` or `size/L` by lines added plus
+deleted against its base, and can fail very large ones. It creates the labels
+if missing. Unlike the actions above, it needs no checkout of this repository.
+Pin it to the moving `v1` tag.
+
+#### Inputs:
+
+*   `small`: At most this many lines is `size/S` (default `200`)
+*   `medium`: At most this many lines is `size/M`, more is `size/L` (default `400`)
+*   `fail`: Fail when over this many lines, unless `approve-label` is on the PR; `0` never fails (default `0`)
+*   `approve-label`: Label that lets a PR over `fail` pass (default `large-pr-approved`)
+*   `exclude`: Newline-separated git pathspec globs not counted. The default
+    skips lockfiles, migrations and snapshots; see `action.yml`. Setting it
+    replaces the default, so repeat the default lines you still want.
+
+#### Outputs:
+
+*   `lines`: Lines counted
+*   `size`: `S`, `M` or `L`
+
+#### Usage Example:
+
+```yaml
+on:
+  pull_request:
+    # labeled/unlabeled re-check the fail limit when approve-label changes
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  pr-size:
+    runs-on: ubuntu-latest
+    # an older run finishing last would put back a stale size label
+    concurrency:
+      group: pr-size-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: akvo/composite-actions/.github/actions/pr-size@v1
+        with:
+          fail: '1000'
+```
+
+PRs from forks get a read-only token, so labelling fails there.
+
+Run `.github/actions/pr-size/test.sh` to test the script locally.
 
 Notes
 -----
