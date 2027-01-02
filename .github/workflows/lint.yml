@@ -23,3 +23,5 @@ jobs:
         run: pipx install -q diff-cover==12.1.3 && ./.github/actions/diff-coverage/test.sh
       - name: Test vale
         run: ./.github/actions/vale/test.sh
+      - name: Test comment-blocks
+        run: ./.github/actions/comment-blocks/test.sh

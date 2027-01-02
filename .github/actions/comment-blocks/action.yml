@@ -1,0 +1,19 @@
+name: Comment blocks
+description: >
+  Fail when a pull request adds to a block of more than 3 consecutive comment
+  lines (`#` in Python, `//` in JS and TS). Docstrings, JSDoc and header
+  blocks in the first 5 lines don't count.
+
+# Self-contained: callers use it as
+# `akvo/composite-actions/.github/actions/comment-blocks@v1`. Needs a checkout
+# with `fetch-depth: 0`. Does nothing outside `pull_request` events.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check comment blocks
+      if: github.event_name == 'pull_request'
+      run: '"$GITHUB_ACTION_PATH/comment-blocks.sh"'
+      shell: bash
+      env:
+        BASE: ${{ github.base_ref }}
