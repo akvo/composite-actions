@@ -1,0 +1,24 @@
+name: Vale
+description: >
+  Lint the pull request description and the prose a pull request adds
+  (Markdown, and comments and docstrings in Python, JS and TS) with Vale and
+  the Akvo style: machine-written words, spelling, em dashes.
+
+# Needs a checkout with `fetch-depth: 0` and Docker; brings the package from
+# this repo's `vale/Akvo`. Reads the description live, so a re-run checks
+# edits. Does nothing outside `pull_request` events.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Lint prose with Vale
+      if: github.event_name == 'pull_request'
+      run: |
+        # Its own line, so a failed fetch stops here
+        PR_BODY=$(gh api "$URL" --jq '.body // ""')
+        PR_BODY="$PR_BODY" "$GITHUB_ACTION_PATH/vale.sh"
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+        BASE: ${{ github.base_ref }}

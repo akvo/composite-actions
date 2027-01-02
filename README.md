@@ -304,7 +304,7 @@ make.
 |---|---|---|
 | `check (<path>)` | always | `make check-<path>`; reviewdog posts findings on changed lines as PR review comments (`REVIEWDOG_REPORTER=github-pr-review`), or as a check on pushes |
 | `test (<path>)` | always | `make test-<path>`; uploads `coverage.xml` (Python) or `coverage/lcov.info` as `coverage-<path>` |
-| `pr` | PRs | PR Size, PR Template and Escape Hatches below |
+| `pr` | PRs | PR Size, PR Template, Vale, Comment Blocks and Escape Hatches below |
 | `diff-coverage` | PRs | Diff Coverage below, over the test reports |
 
 #### Inputs:
@@ -312,6 +312,7 @@ make.
 *   `pr-size-small`, `pr-size-medium`, `pr-size-fail`, `pr-size-exclude`:
     passed to PR Size (same defaults)
 *   `coverage-threshold`: Minimum percentage of changed lines covered, per part (default `80`)
+*   `vale`: Lint the PR description and added prose with Vale (default `true`)
 *   `actions-ref`: Ref of this repository the jobs take their actions from
     (default `v1`). A called workflow can't read its own `uses:` ref, so keep
     this equal to it; set it only to test a branch.
@@ -433,6 +434,82 @@ Cobertura's container `/app` source) are pointed at the part folder first.
 
 Run `.github/actions/diff-coverage/test.sh` to test the script locally; it
 needs diff-cover or uv.
+
+### Vale Action
+
+**Location**: `.github/actions/vale/action.yml`
+
+Lints the PR description in full, and the lines a PR adds to Markdown files
+and to comments and docstrings in Python, JS and TS, with Vale (pinned
+Docker image) and the Akvo package in `vale/Akvo`:
+
+*   `Akvo.AIWords` (error): words and phrases machine-written prose overuses,
+    such as "delve", "robust" and "it's worth noting"
+*   `Akvo.EmDash` (warning): more than one em dash in a paragraph
+*   `Akvo.Wordy` (warning): long stand-ins for plain words, such as "in order
+    to" for "to"
+*   `Vale.Spelling` (error), with the Akvo word list
+    (`vale/Akvo/styles/config/vocabularies/Akvo/accept.txt`) and the repo's
+    own in `.vale/styles/config/vocabularies/Repo/accept.txt`
+*   `Vale.Avoid` (error): team shorthand to spell out, listed in the Akvo
+    `reject.txt`; empty for now, since Vale refuses a rule with no words
+
+Errors fail; warnings only annotate. Findings appear as annotations on the
+PR's changed lines. Like PR Template, it reads the description live.
+
+For local runs, a repo's `.vale.ini` takes the same package from the latest
+release:
+
+```ini
+StylesPath = .vale/styles
+Packages = https://github.com/akvo/composite-actions/releases/latest/download/Akvo.zip
+Vocab = Repo
+```
+
+Then `vale sync` (it also fetches the grammars Vale needs to read comments in
+code) and `vale <files>`. Keep `.vale/styles/` out of git, except
+`.vale/styles/config/vocabularies/Repo/`. CI reads only that word list, not
+the rest of the repo's `.vale.ini`.
+
+#### Usage Example:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: akvo/composite-actions/.github/actions/vale@v1
+```
+
+Run `.github/actions/vale/test.sh` to test the script locally; it needs
+Docker and network.
+
+### Comment Blocks Action
+
+**Location**: `.github/actions/comment-blocks/action.yml`
+
+Fails when a PR adds to a block of more than 3 consecutive comment lines:
+`#` in Python, `//` in JS and TS. Docstrings, JSDoc (`/** */`) and a block
+that opens the file (license, or after a shebang) don't count, nor do
+comments after code on the same line. An existing long block passes until a
+PR adds a line to it.
+
+#### Usage Example:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: akvo/composite-actions/.github/actions/comment-blocks@v1
+```
+
+Run `.github/actions/comment-blocks/test.sh` to test the script locally.
+
+### Release
+
+Publishing a `v1.x` GitHub release runs `.github/workflows/release.yml`, which
+attaches the Vale package as `Akvo.zip`.
 
 Notes
 -----

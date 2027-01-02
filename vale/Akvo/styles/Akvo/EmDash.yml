@@ -1,0 +1,6 @@
+extends: occurrence
+message: "More than one em dash in this paragraph; use commas, colons or full stops"
+level: warning
+scope: paragraph
+max: 1
+token: '—'
