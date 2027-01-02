@@ -1,0 +1,25 @@
+name: Escape hatches
+description: >
+  Fail when a pull request adds lint, type or coverage suppressions
+  (`# noqa`, `eslint-disable`, `@ts-ignore` and the like) in the part paths:
+  counts each pattern where the branch left the base and at HEAD.
+
+# Self-contained: callers use it as
+# `akvo/composite-actions/.github/actions/escape-hatches@v1`. Needs a checkout with `fetch-depth: 0`. Does nothing outside `pull_request`
+# events.
+
+inputs:
+  paths:
+    description: 'Part paths to count in, one per line'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Count escape hatches
+      if: github.event_name == 'pull_request'
+      run: '"$GITHUB_ACTION_PATH/escape-hatches.sh"'
+      shell: bash
+      env:
+        BASE: ${{ github.base_ref }}
+        PATHS: ${{ inputs.paths }}

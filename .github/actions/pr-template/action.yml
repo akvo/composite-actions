@@ -1,0 +1,25 @@
+name: PR template
+description: >
+  Fail when the pull request description is missing a section of the org PR
+  template (Why, What changed, How verified, Risk / rollback) or leaves one
+  empty, TODO, N/A or -.
+
+# Self-contained: callers use it as
+# `akvo/composite-actions/.github/actions/pr-template@v1` with no checkout.
+# Reads the description live, not from the event payload, so re-running the
+# job after editing the description checks the new text. Does nothing outside
+# `pull_request` events.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check PR template sections
+      if: github.event_name == 'pull_request'
+      run: |
+        # Its own line, so a failed fetch stops here, not as "sections missing"
+        PR_BODY=$(gh api "$URL" --jq '.body // ""')
+        PR_BODY="$PR_BODY" "$GITHUB_ACTION_PATH/pr-template.sh"
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
