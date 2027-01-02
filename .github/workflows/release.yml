@@ -1,0 +1,25 @@
+name: Release
+
+# Attaches the Akvo Vale package to each release, so repos can use
+#   Packages = https://github.com/akvo/composite-actions/releases/latest/download/Akvo.zip
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  vale-package:
+    if: startsWith(github.event.release.tag_name, 'v1.')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attach Akvo.zip
+        run: |
+          (cd vale && zip -qr ../Akvo.zip Akvo)
+          gh release upload "$TAG" Akvo.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
