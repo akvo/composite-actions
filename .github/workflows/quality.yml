@@ -41,6 +41,10 @@ on:
         description: 'Minimum percentage of changed lines covered by tests, per part'
         type: string
         default: '80'
+      vale:
+        description: 'Lint the PR description and added prose with Vale'
+        type: boolean
+        default: true
       actions-ref:
         description: >-
           Ref of akvo/composite-actions the jobs take their actions from. A
@@ -164,6 +168,10 @@ jobs:
           exclude: ${{ inputs.pr-size-exclude }}
       - if: ${{ !cancelled() }}
         uses: ./.quality-actions/.github/actions/pr-template
+      - if: ${{ !cancelled() && inputs.vale }}
+        uses: ./.quality-actions/.github/actions/vale
+      - if: ${{ !cancelled() }}
+        uses: ./.quality-actions/.github/actions/comment-blocks
       - if: ${{ !cancelled() && needs.parts.outputs.paths != '' }}
         uses: ./.quality-actions/.github/actions/escape-hatches
         with:
