@@ -1,0 +1,10 @@
+# Longer stand-ins for plain words; people write them too, so only a warning.
+extends: substitution
+message: "Use '%s' instead of '%s'"
+level: warning
+ignorecase: true
+swap:
+  has the ability to: can
+  in order to: to
+  serves as: is
+  with regard to: about

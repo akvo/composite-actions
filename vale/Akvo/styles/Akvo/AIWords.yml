@@ -1,0 +1,79 @@
+# Words and phrases machine-written prose overuses. Plain words say it better.
+extends: existence
+message: "'%s' reads as machine-written; say it plainly"
+level: error
+ignorecase: true
+tokens:
+  - bolster(?:s|ed|ing)?
+  - breathtaking
+  - cutting-edge
+  - deep dive
+  - delv(?:e|es|ed|ing)
+  - elevat(?:e|es|ed|ing)
+  - embark(?:s|ed|ing)?
+  - empower(?:s|ed|ing|ment)?
+  - ever-evolving
+  - facilitat(?:e|es|ed|ing)
+  - foster(?:s|ed|ing)?
+  - game[- ]changer
+  - garner(?:s|ed|ing)?
+  - groundbreaking
+  - interplay
+  - intricac(?:y|ies)
+  - intricate
+  - leverag(?:e|es|ed|ing)
+  - meticulous(?:ly)?
+  - multifaceted
+  - nestled
+  - paradigm shift
+  - paramount
+  - pivotal
+  - realm
+  - renowned
+  - robust(?:ly|ness)?
+  - seamless(?:ly)?
+  - showcas(?:e|es|ed|ing)
+  - streamlin(?:e|es|ed|ing)
+  - supercharg(?:e|es|ed|ing)
+  - tapestry
+  - testament
+  - transformative
+  - utiliz(?:e|es|ed|ing|ation)
+  - vibrant
+  - a step in the right direction
+  - as you can see
+  - at its core
+  - at the end of the day
+  - diverse array
+  - don['’]t get me wrong
+  - evolving landscape
+  - exciting times ahead
+  - experts (?:agree|argue|believe)
+  - great question
+  - here['’]s the thing
+  - here['’]s what (?:you need to know|nobody tells you)
+  - i hope this helps
+  - in (?:today['’]s|the age of)
+  - in the heart of
+  - indelible mark
+  - it is (?:worth noting|important to note)
+  - it['’]s (?:worth noting|important to note)
+  - let me be clear
+  - let that sink in
+  - let['’]s (?:dive|delve|explore|break (?:this|it) down|be honest)
+  - plays? an? (?:key|vital|crucial|pivotal) role
+  - plot twist
+  - read that again
+  - setting the stage for
+  - the (?:reality|truth) is
+  - the future looks bright
+  - the heart of the matter
+  - the real question is
+  - the uncomfortable truth is
+  - this changes everything
+  - this is huge
+  - (?:up to|as of) my last (?:training|knowledge) (?:update|cutoff)
+  - what if i told you
+  - what (?:most people get wrong|really matters)
+  - without further ado
+  - you['’]re absolutely right
